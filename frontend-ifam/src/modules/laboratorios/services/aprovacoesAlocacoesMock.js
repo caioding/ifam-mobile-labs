@@ -182,6 +182,56 @@ export async function decidir(idAlocacao, { status_alocacao: status, justificati
   };
 }
 
+/**
+ * Cadastra uma nova solicitação no mock in-memory (RF-LAB04).
+ * A nova alocação entra no topo da fila de pendentes com status 'Pendente'.
+ */
+export async function adicionarAlocacao(dados) {
+  await esperar();
+
+  const idAlocacao = `mock-${Date.now()}`;
+  const novaAlocacao = {
+    id_alocacao: idAlocacao,
+    laboratorio: {
+      id_laboratorio: dados.id_laboratorio,
+      nome: dados.laboratorio_nome || 'Laboratório Selecionado',
+      bloco: 'Bloco Acadêmico',
+    },
+    docente: {
+      id_usuario: 'b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e',
+      nome: 'Prof. Nelson Thiago',
+      matricula: 'SIAPE 123456',
+    },
+    disciplina: dados.disciplina,
+    curso_turma: dados.curso_turma,
+    qtd_alunos_prevista: dados.qtd_alunos_prevista,
+    data_reserva: dados.data_reserva,
+    dia_semana: dados.dia_semana,
+    turno: dados.turno || 'Matutino',
+    horario: dados.horario || 'Matutino (07:30 - 09:10)',
+    descricao_tempo: dados.descricao_tempo || '1º e 2º Tempo (07:30 - 09:10)',
+    tipo_alocacao: dados.tipo_alocacao || 'Pontual',
+    softwares_solicitados: dados.softwares_solicitados || [],
+    status_alocacao: 'Pendente',
+    conflito_detectado: false,
+    conflitos: [],
+    criado_em: new Date().toISOString(),
+  };
+
+  pendentes.unshift(novaAlocacao);
+
+  return {
+    id_alocacao: idAlocacao,
+    id_usuario: novaAlocacao.docente.id_usuario,
+    id_laboratorio: dados.id_laboratorio,
+    disciplina: dados.disciplina,
+    status_alocacao: 'Pendente',
+    conflito_detectado: false,
+    criado_em: novaAlocacao.criado_em,
+    mensagem: 'Solicitação de alocação enviada com sucesso para a coordenação.',
+  };
+}
+
 /** Restaura o estado inicial (útil em testes e demonstrações). */
 export function reiniciar() {
   pendentes = SEED.map((item) => ({ ...item }));

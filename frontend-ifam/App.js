@@ -21,12 +21,14 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import TiposRecursoScreen from './src/modules/equipamentos/screens/tipos_recurso_screen';
 import AprovacoesAlocacoesScreen from './src/modules/laboratorios/screens/aprovacoes_alocacoes_screen';
+import SolicitacaoAlocacaoLabScreen from './src/modules/laboratorios/screens/solicitacao_alocacao_lab_screen';
 
 /** Telas já integradas à API, por nome de rota. */
 const TELAS = {
   // Módulo 1 — Empréstimo de Equipamentos
   TIPOS_RECURSO: TiposRecursoScreen, // RF-EQ01
   // Módulo 2 — Laboratórios de Informática
+  SOLICITACAO_ALOCACAO: SolicitacaoAlocacaoLabScreen, // RF-LAB04
   APROVACOES_ALOCACOES: AprovacoesAlocacoesScreen, // RF-LAB05
 };
 

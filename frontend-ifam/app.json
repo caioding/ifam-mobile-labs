@@ -21,7 +21,7 @@
     "extra": {
       "apiBaseUrl": "http://localhost:8000",
       "useMock": false,
-      "telaInicial": "APROVACOES_ALOCACOES"
+      "telaInicial": "SOLICITACAO_ALOCACAO"
     }
   }
 }

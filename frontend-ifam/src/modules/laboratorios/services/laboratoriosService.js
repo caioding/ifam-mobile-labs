@@ -121,3 +121,32 @@ export async function rejeitarAlocacao(idAlocacao, justificativa) {
     () => mock.decidir(idAlocacao, corpo),
   );
 }
+
+/**
+ * Solicita a alocação de um laboratório (RF-LAB04).
+ *
+ * @param {{
+ *   id_laboratorio: string,
+ *   id_grade_horario?: string,
+ *   data_reserva: string,
+ *   dia_semana: string,
+ *   disciplina: string,
+ *   curso_turma: string,
+ *   qtd_alunos_prevista: number,
+ *   tipo_alocacao: 'Pontual' | 'Semestral',
+ *   softwares_solicitados?: string,
+ *   laboratorio_nome?: string,
+ *   turno?: string,
+ *   horario?: string,
+ *   descricao_tempo?: string,
+ * }} dados
+ */
+export async function solicitarAlocacaoLab(dados) {
+  return comFallback(
+    async () => {
+      const { data } = await api.post(`${ROTA_ALOCACOES}/`, dados);
+      return data;
+    },
+    () => mock.adicionarAlocacao(dados),
+  );
+}
