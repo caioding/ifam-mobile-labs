@@ -11,7 +11,7 @@
  * automático para mock in-memory caso o servidor esteja desligado ou offline.
  */
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -27,7 +27,11 @@ import {
 } from 'react-native';
 
 import { COLORS, RADIUS } from '../../../core/theme/colors';
-import { isModoMock, solicitarAlocacaoLab } from '../services/laboratoriosService';
+import {
+  isModoMock,
+  listarAlocacoesLab,
+  solicitarAlocacaoLab,
+} from '../services/laboratoriosService';
 
 // Laboratórios oficiais do IFAM com limites de capacidade
 const LABORATORIOS = [
@@ -130,6 +134,25 @@ export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSuc
   const [modoMock, setModoMock] = useState(isModoMock());
   const [modalSucesso, setModalSucesso] = useState(null); // guarda o objeto criado
   const [mensagemErro, setMensagemErro] = useState(null);
+  const [alocacoesSalvas, setAlocacoesSalvas] = useState([]);
+  const [carregandoLista, setCarregandoLista] = useState(false);
+
+  const carregarAlocacoes = useCallback(async () => {
+    setCarregandoLista(true);
+    try {
+      const lista = await listarAlocacoesLab();
+      setAlocacoesSalvas(Array.isArray(lista) ? lista : []);
+      setModoMock(isModoMock());
+    } catch (e) {
+      // Silencioso: apenas mantém a lista atual se falhar
+    } finally {
+      setCarregandoLista(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    carregarAlocacoes();
+  }, [carregarAlocacoes]);
 
   // Troca de turno com atualização automática dos horários disponíveis
   const handleTrocarTurno = (novoTurno) => {
@@ -186,9 +209,13 @@ export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSuc
 
     setEnviando(true);
 
+    const temposDoTurno = GRADE_TEMPOS_POR_TURNO[turno] || [];
+    const primeiroTempo = temposDoTurno.find((t) => temposSelecionados.includes(t.label)) || temposDoTurno[0];
+    const idGradeHorario = primeiroTempo ? primeiroTempo.id : 'mat-1-2';
+
     const payload = {
       id_laboratorio: labAtual.id,
-      id_grade_horario: `grade-${turno.toLowerCase()}-tempo`,
+      id_grade_horario: idGradeHorario,
       data_reserva: dataReserva,
       dia_semana: diaSemana,
       disciplina: disciplina.trim(),
@@ -205,6 +232,7 @@ export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSuc
     try {
       const resposta = await solicitarAlocacaoLab(payload);
       setModoMock(isModoMock());
+      await carregarAlocacoes();
 
       // Abre o modal visual de confirmação na tela
       setModalSucesso({
@@ -487,6 +515,56 @@ export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSuc
             <Text style={styles.btnSubmeterText}>Enviar Solicitação de Alocação</Text>
           )}
         </TouchableOpacity>
+
+        {/* LISTA AO VIVO DAS SOLICITAÇÕES NO BANCO (PROVA VISUAL DA PERSISTÊNCIA) */}
+        <View style={styles.dbSection}>
+          <View style={styles.dbHeaderRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.dbSectionTitle}>
+                📋 Solicitações Registradas ({alocacoesSalvas.length})
+              </Text>
+              <Text style={styles.dbSectionSubtitle}>
+                {modoMock
+                  ? 'Fonte: Mock em Memória (API offline)'
+                  : 'Fonte: Banco de Dados via API FastAPI (GET /alocacoes)'}
+              </Text>
+            </View>
+            <TouchableOpacity style={styles.dbRefreshBtn} onPress={carregarAlocacoes}>
+              <Text style={styles.dbRefreshBtnText}>
+                {carregandoLista ? '...' : '🔄 Atualizar'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {alocacoesSalvas.length === 0 ? (
+            <Text style={styles.dbEmptyText}>
+              Nenhuma solicitação cadastrada ainda. Envie o formulário acima!
+            </Text>
+          ) : (
+            alocacoesSalvas.slice(0, 5).map((item) => {
+              const nomeLab =
+                item.laboratorio?.nome ||
+                LABORATORIOS.find((l) => l.id === item.id_laboratorio)?.nome ||
+                item.id_laboratorio;
+              return (
+                <View key={item.id_alocacao} style={styles.dbCard}>
+                  <View style={styles.dbCardTop}>
+                    <Text style={styles.dbCardTitle}>{item.disciplina}</Text>
+                    <View style={styles.statusPendenteBadge}>
+                      <Text style={styles.statusPendenteText}>{item.status_alocacao}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.dbCardMeta}>
+                    {nomeLab} • {item.curso_turma} ({item.qtd_alunos_prevista} alunos)
+                  </Text>
+                  <Text style={styles.dbCardId}>
+                    Data: {item.data_reserva} • Tipo: {item.tipo_alocacao} • ID: {item.id_alocacao}
+                  </Text>
+                </View>
+              );
+            })
+          )}
+        </View>
       </ScrollView>
 
       {/* ======================================================== */}
@@ -1013,5 +1091,79 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     fontSize: 14,
     fontWeight: 'bold',
+  },
+
+  // Seção de registros do banco de dados
+  dbSection: {
+    marginTop: 28,
+    paddingTop: 18,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.neutralBorda,
+  },
+  dbHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  dbSectionTitle: {
+    fontSize: 15,
+    fontWeight: 'bold',
+    color: COLORS.neutralTextoEscuro,
+  },
+  dbSectionSubtitle: {
+    fontSize: 11,
+    color: COLORS.neutralTexto,
+    marginTop: 2,
+  },
+  dbRefreshBtn: {
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.blueIF,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  dbRefreshBtnText: {
+    fontSize: 11,
+    fontWeight: 'bold',
+    color: COLORS.blueIF,
+  },
+  dbEmptyText: {
+    fontSize: 12,
+    color: COLORS.neutralTexto,
+    fontStyle: 'italic',
+    textAlign: 'center',
+    paddingVertical: 16,
+  },
+  dbCard: {
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.neutralBorda,
+    borderRadius: RADIUS.botao,
+    padding: 12,
+    marginBottom: 8,
+  },
+  dbCardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  dbCardTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: COLORS.black,
+    flex: 1,
+    marginRight: 8,
+  },
+  dbCardMeta: {
+    fontSize: 12,
+    color: COLORS.neutralTextoEscuro,
+    marginBottom: 2,
+  },
+  dbCardId: {
+    fontSize: 10,
+    color: COLORS.neutralTexto,
   },
 });

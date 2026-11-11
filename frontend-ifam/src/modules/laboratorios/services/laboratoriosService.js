@@ -150,3 +150,16 @@ export async function solicitarAlocacaoLab(dados) {
     () => mock.adicionarAlocacao(dados),
   );
 }
+
+/**
+ * Lista todas as solicitações de alocação registradas (RF-LAB04).
+ */
+export async function listarAlocacoesLab() {
+  return comFallback(
+    async () => {
+      const { data } = await api.get(`${ROTA_ALOCACOES}/`);
+      return data;
+    },
+    () => mock.listarPendentes(),
+  );
+}
