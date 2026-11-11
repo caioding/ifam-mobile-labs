@@ -4,9 +4,11 @@ from app.database import engine, Base
 from app.models.usuarios import Usuario
 from app.models.laboratorios import Laboratorio, GradeHorario, AlocacaoLaboratorio
 from app.routers.laboratorios.alocacoes import router as router_alocacoes
+from seed_teste_lab04 import rodar_seed
 
-# Criação automática das tabelas no banco caso não existam
+# Criação automática das tabelas e dados iniciais (labs, grades e usuário de teste)
 Base.metadata.create_all(bind=engine)
+rodar_seed()
 
 app = FastAPI(
     title="Portal IFAM - API Multi-Módulos",

@@ -44,6 +44,15 @@ def solicitar_alocacao_lab(
             detail=f"Laboratório com ID '{payload.id_laboratorio}' não encontrado."
         )
 
+    if payload.qtd_alunos_prevista > laboratorio.capacidade_maquinas:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                f"Capacidade excedida: {payload.qtd_alunos_prevista} alunos "
+                f"para {laboratorio.capacidade_maquinas} máquinas no {laboratorio.nome_laboratorio}."
+            )
+        )
+
     # 2. Validar se a grade de horário existe
     grade = db.query(GradeHorario).filter(
         GradeHorario.id_grade_horario == payload.id_grade_horario
@@ -84,6 +93,12 @@ def solicitar_alocacao_lab(
     db.add(nova_alocacao)
     db.commit()
     db.refresh(nova_alocacao)
+
+    print(
+        f"💾 [DB INSERT - alocacoes_laboratorios] "
+        f"ID={nova_alocacao.id_alocacao} | Lab={nova_alocacao.id_laboratorio} | "
+        f"Disciplina='{nova_alocacao.disciplina}' | Status={nova_alocacao.status_alocacao}"
+    )
 
     return AlocacaoResponse(
         id_alocacao=nova_alocacao.id_alocacao,
