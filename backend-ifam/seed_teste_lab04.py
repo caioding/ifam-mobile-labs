@@ -37,7 +37,6 @@ def rodar_seed():
         # 2. Laboratórios Oficiais do IFAM (conforme protótipo)
         labs_data = [
             {
-                "id_laboratorio": "lab-01-redes-infra-32maq",
                 "nome_laboratorio": "Lab 01 - Redes e Infraestrutura",
                 "bloco": "Bloco A",
                 "sala_numero": "101",
@@ -47,7 +46,6 @@ def rodar_seed():
                 "status_funcionamento": "Disponivel"
             },
             {
-                "id_laboratorio": "lab-02-dev-software-36maq",
                 "nome_laboratorio": "Lab 02 - Desenvolvimento de Software",
                 "bloco": "Bloco A",
                 "sala_numero": "102",
@@ -57,7 +55,6 @@ def rodar_seed():
                 "status_funcionamento": "Disponivel"
             },
             {
-                "id_laboratorio": "lab-03-cad-grafica-24maq",
                 "nome_laboratorio": "Lab 03 - Computação Gráfica & CAD",
                 "bloco": "Bloco B",
                 "sala_numero": "201",
@@ -67,7 +64,6 @@ def rodar_seed():
                 "status_funcionamento": "Disponivel"
             },
             {
-                "id_laboratorio": "lab-04-inf-geral-40maq",
                 "nome_laboratorio": "Lab 04 - Informática Geral",
                 "bloco": "Bloco B",
                 "sala_numero": "202",
@@ -77,7 +73,6 @@ def rodar_seed():
                 "status_funcionamento": "Disponivel"
             },
             {
-                "id_laboratorio": "lab-05-hardware-maker-20maq",
                 "nome_laboratorio": "Lab 05 - Hardware & Maker",
                 "bloco": "Bloco C",
                 "sala_numero": "301",
@@ -89,8 +84,10 @@ def rodar_seed():
         ]
 
         for item in labs_data:
+            # O id_laboratorio é um UUID v4 gerado pelo model (seq_05_database_schema.md);
+            # o QR Code da porta é único e identifica o laboratório entre execuções.
             lab_existente = db.query(Laboratorio).filter(
-                Laboratorio.id_laboratorio == item["id_laboratorio"]
+                Laboratorio.qr_code_porta == item["qr_code_porta"]
             ).first()
             if not lab_existente:
                 db.add(Laboratorio(**item))
@@ -99,56 +96,48 @@ def rodar_seed():
         # 3. Grades de Horários Institucionais (todos os turnos: Matutino, Vespertino, Noturno)
         grades_data = [
             {
-                "id_grade_horario": "mat-1-2",
                 "turno": "Matutino",
                 "descricao_tempo": "1º e 2º Tempo (07:30 - 09:10)",
                 "hora_inicio": "07:30:00",
                 "hora_fim": "09:10:00"
             },
             {
-                "id_grade_horario": "mat-3-4",
                 "turno": "Matutino",
                 "descricao_tempo": "3º e 4º Tempo (09:30 - 11:10)",
                 "hora_inicio": "09:30:00",
                 "hora_fim": "11:10:00"
             },
             {
-                "id_grade_horario": "mat-5",
                 "turno": "Matutino",
                 "descricao_tempo": "5º Tempo (11:10 - 12:00)",
                 "hora_inicio": "11:10:00",
                 "hora_fim": "12:00:00"
             },
             {
-                "id_grade_horario": "vesp-1-2",
                 "turno": "Vespertino",
                 "descricao_tempo": "1º e 2º Tempo (13:30 - 15:10)",
                 "hora_inicio": "13:30:00",
                 "hora_fim": "15:10:00"
             },
             {
-                "id_grade_horario": "vesp-3-4",
                 "turno": "Vespertino",
                 "descricao_tempo": "3º e 4º Tempo (15:30 - 17:10)",
                 "hora_inicio": "15:30:00",
                 "hora_fim": "17:10:00"
             },
             {
-                "id_grade_horario": "vesp-5",
                 "turno": "Vespertino",
                 "descricao_tempo": "5º Tempo (17:10 - 18:00)",
                 "hora_inicio": "17:10:00",
                 "hora_fim": "18:00:00"
             },
             {
-                "id_grade_horario": "not-1-2",
                 "turno": "Noturno",
                 "descricao_tempo": "1º e 2º Tempo (18:30 - 20:10)",
                 "hora_inicio": "18:30:00",
                 "hora_fim": "20:10:00"
             },
             {
-                "id_grade_horario": "not-3-4",
                 "turno": "Noturno",
                 "descricao_tempo": "3º e 4º Tempo (20:20 - 22:00)",
                 "hora_inicio": "20:20:00",
@@ -157,8 +146,11 @@ def rodar_seed():
         ]
 
         for item in grades_data:
+            # O id_grade_horario é um UUID v4 gerado pelo model; turno + tempo
+            # identificam o horário entre execuções.
             grade_existente = db.query(GradeHorario).filter(
-                GradeHorario.id_grade_horario == item["id_grade_horario"]
+                GradeHorario.turno == item["turno"],
+                GradeHorario.descricao_tempo == item["descricao_tempo"],
             ).first()
             if not grade_existente:
                 db.add(GradeHorario(**item))

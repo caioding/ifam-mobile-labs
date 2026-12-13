@@ -1,0 +1,61 @@
+# Sobe o Portal IFAM (backend + frontend) só com Docker, sem instalar nada no Mac.
+#
+#   Subir:    ./subir.sh                  (na raiz do projeto; detecta o IP do Mac p/ o iPhone)
+#   Logs:     docker compose logs -f
+#   Parar:    docker compose down
+#   Remover TUDO (containers, imagens, volumes): docker compose down --rmi all -v
+#
+# Depois de subir:
+#   App (versão web do Expo):  http://localhost:8081
+#   API + documentação:        http://localhost:8000/docs
+
+services:
+  backend:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - ./backend-ifam:/app
+      - backend-pip:/root/.local
+      - backend-db:/data
+    environment:
+      # Banco SQLite num volume do Docker (não mexe no ifam_local.db da pasta)
+      DATABASE_URL: sqlite:////data/ifam.db
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+      PIP_USER: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    command: >
+      sh -c "pip install -q -r requirements.txt &&
+             python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    ports:
+      - "8000:8000"
+
+  frontend:
+    image: node:22
+    working_dir: /app
+    volumes:
+      - ./frontend-ifam:/app
+      # node_modules do Linux ficam num volume separado (não usa nem altera os do Mac)
+      - frontend-node-modules:/app/node_modules
+      # app.json com a API apontando para o IP do Mac (gerado pelo subir.sh)
+      - ./.local/app.json:/app/app.json:ro
+      # Login da conta Expo (para o Expo Go aceitar o projeto)
+      - expo-login:/root/.expo
+    environment:
+      CI: "1"
+      EXPO_NO_TELEMETRY: "1"
+      # Faz o Expo Go do iPhone procurar o app no IP do Mac, não no container
+      REACT_NATIVE_PACKAGER_HOSTNAME: ${HOST_IP:-localhost}
+    command: >
+      sh -c "npm ci --no-audit --no-fund &&
+             npx expo start --web --port 8081"
+    ports:
+      - "8081:8081"
+    depends_on:
+      - backend
+
+volumes:
+  backend-pip:
+  backend-db:
+  frontend-node-modules:
+  expo-login:

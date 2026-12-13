@@ -17,6 +17,17 @@ router = APIRouter(
     tags=["Laboratórios - Alocações (RF-LAB04)"]
 )
 
+# Índice = date.weekday() (0 = segunda-feira).
+DIAS_DA_SEMANA = [
+    "Segunda-feira",
+    "Terça-feira",
+    "Quarta-feira",
+    "Quinta-feira",
+    "Sexta-feira",
+    "Sábado",
+    "Domingo",
+]
+
 
 @router.post(
     "/",
@@ -81,7 +92,9 @@ def solicitar_alocacao_lab(
         id_laboratorio=payload.id_laboratorio,
         id_grade_horario=payload.id_grade_horario,
         data_reserva=payload.data_reserva,
-        dia_semana=payload.dia_semana,
+        # O dia da semana é derivado da data, para nunca gravar um dia
+        # inconsistente com data_reserva (o campo do payload é mantido pelo contrato).
+        dia_semana=DIAS_DA_SEMANA[payload.data_reserva.weekday()],
         disciplina=payload.disciplina,
         curso_turma=payload.curso_turma,
         qtd_alunos_prevista=payload.qtd_alunos_prevista,

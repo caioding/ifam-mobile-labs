@@ -163,3 +163,35 @@ export async function listarAlocacoesLab() {
     () => mock.listarPendentes(),
   );
 }
+
+/**
+ * Lista os laboratórios cadastrados no banco (RF-LAB04), com os UUIDs reais
+ * que a API exige em `id_laboratorio`.
+ *
+ * Em modo mock devolve `null`: a tela usa então a sua lista de demonstração.
+ */
+export async function listarSalasLab() {
+  return comFallback(
+    async () => {
+      const { data } = await api.get(`${ROTA_ALOCACOES}/salas`);
+      return data;
+    },
+    async () => null,
+  );
+}
+
+/**
+ * Lista os turnos e tempos de aula cadastrados no banco (RF-LAB04), com os
+ * UUIDs reais que a API exige em `id_grade_horario`.
+ *
+ * Em modo mock devolve `null`: a tela usa então a sua grade de demonstração.
+ */
+export async function listarGradesLab() {
+  return comFallback(
+    async () => {
+      const { data } = await api.get(`${ROTA_ALOCACOES}/grades`);
+      return data;
+    },
+    async () => null,
+  );
+}

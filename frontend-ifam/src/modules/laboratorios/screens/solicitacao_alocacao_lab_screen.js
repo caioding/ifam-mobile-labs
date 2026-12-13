@@ -30,11 +30,15 @@ import { COLORS, RADIUS } from '../../../core/theme/colors';
 import {
   isModoMock,
   listarAlocacoesLab,
+  listarGradesLab,
+  listarSalasLab,
   solicitarAlocacaoLab,
 } from '../services/laboratoriosService';
 
-// Laboratórios oficiais do IFAM com limites de capacidade
-const LABORATORIOS = [
+// Laboratórios de DEMONSTRAÇÃO: usados só quando a API está fora do ar (modo mock).
+// Com a API no ar, a lista vem de GET /alocacoes/salas, com os UUIDs reais do banco
+// (seq_05_database_schema.md: toda chave primária é UUID v4).
+const LABORATORIOS_DEMO = [
   {
     id: 'lab-01-redes-infra-32maq',
     nome: 'Lab 01 - Redes e Infraestrutura',
@@ -72,8 +76,9 @@ const LABORATORIOS = [
   },
 ];
 
-// Grade institucional de horários oficiais por turno (conforme seq_05 e Regras do IFAM)
-const GRADE_TEMPOS_POR_TURNO = {
+// Grade de horários de DEMONSTRAÇÃO, por turno: usada só em modo mock.
+// Com a API no ar, a grade vem de GET /alocacoes/grades, com os UUIDs reais do banco.
+const GRADE_DEMO = {
   Matutino: [
     { id: 'mat-1-2', label: '1º e 2º Tempo (07:30 - 09:10)' },
     { id: 'mat-3-4', label: '3º e 4º Tempo (09:30 - 11:10)' },
@@ -111,17 +116,68 @@ function obterDataHojeIso() {
   return `${aaaa}-${mm}-${dd}`;
 }
 
+const DIAS_DA_SEMANA = [
+  'Domingo',
+  'Segunda-feira',
+  'Terça-feira',
+  'Quarta-feira',
+  'Quinta-feira',
+  'Sexta-feira',
+  'Sábado',
+];
+
+// Dia da semana de uma data AAAA-MM-DD (ex.: "Terça-feira"), ou null se a data
+// for inválida. Usa o horário local para não cair no dia anterior por fuso.
+function obterDiaDaSemana(dataIso) {
+  const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec((dataIso || '').trim());
+  if (!partes) {
+    return null;
+  }
+  const [ano, mes, dia] = [Number(partes[1]), Number(partes[2]), Number(partes[3])];
+  const data = new Date(ano, mes - 1, dia);
+  if (data.getFullYear() !== ano || data.getMonth() !== mes - 1 || data.getDate() !== dia) {
+    return null;
+  }
+  return DIAS_DA_SEMANA[data.getDay()];
+}
+
+// Converte a resposta de GET /alocacoes/salas para o formato dos cards da tela.
+function mapearLaboratorios(salas) {
+  return salas.map((sala) => ({
+    id: sala.id_laboratorio,
+    nome: sala.nome_laboratorio,
+    capacidade: sala.capacidade_maquinas,
+    bloco: `${sala.bloco} - Sala ${sala.sala_numero}`,
+    so: sala.sistema_operacional,
+  }));
+}
+
+// Agrupa a resposta de GET /alocacoes/grades por turno, em ordem de horário.
+function agruparGradesPorTurno(grades) {
+  const porTurno = { Matutino: [], Vespertino: [], Noturno: [] };
+  [...grades]
+    .sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio))
+    .forEach((grade) => {
+      if (!porTurno[grade.turno]) {
+        porTurno[grade.turno] = [];
+      }
+      porTurno[grade.turno].push({ id: grade.id_grade_horario, label: grade.descricao_tempo });
+    });
+  return porTurno;
+}
+
 export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSucesso }) {
-  const [labSelecionado, setLabSelecionado] = useState(LABORATORIOS[0].id);
+  // Laboratórios e grade carregados da API (UUIDs reais); vazios até carregar.
+  const [laboratorios, setLaboratorios] = useState([]);
+  const [gradePorTurno, setGradePorTurno] = useState({});
+  const [carregandoCatalogo, setCarregandoCatalogo] = useState(true);
+  const [labSelecionado, setLabSelecionado] = useState(null);
   const [tipoAlocacao, setTipoAlocacao] = useState('Pontual'); // 'Pontual' | 'Semestral'
   const [dataReserva, setDataReserva] = useState(obterDataHojeIso());
-  const [diaSemana, setDiaSemana] = useState('Segunda-feira');
   
   // Turno e horários dinâmicos
   const [turno, setTurno] = useState('Matutino');
-  const [temposSelecionados, setTemposSelecionados] = useState([
-    GRADE_TEMPOS_POR_TURNO.Matutino[0].label,
-  ]);
+  const [temposSelecionados, setTemposSelecionados] = useState([]);
 
   const [disciplina, setDisciplina] = useState('');
   const [cursoTurma, setCursoTurma] = useState('');
@@ -154,10 +210,38 @@ export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSuc
     carregarAlocacoes();
   }, [carregarAlocacoes]);
 
+  // Busca laboratórios e grade na API. Em modo mock os services devolvem `null`
+  // e a tela usa as listas de demonstração.
+  const carregarCatalogo = useCallback(async () => {
+    setCarregandoCatalogo(true);
+    try {
+      const [salas, grades] = await Promise.all([listarSalasLab(), listarGradesLab()]);
+      const labs = salas ? mapearLaboratorios(salas) : LABORATORIOS_DEMO;
+      const porTurno = grades ? agruparGradesPorTurno(grades) : GRADE_DEMO;
+      setLaboratorios(labs);
+      setGradePorTurno(porTurno);
+      setLabSelecionado((atual) => atual ?? labs[0]?.id ?? null);
+      setTemposSelecionados((atuais) =>
+        atuais.length > 0 || !porTurno.Matutino?.[0] ? atuais : [porTurno.Matutino[0].label],
+      );
+      setModoMock(isModoMock());
+    } catch (erro) {
+      setMensagemErro(
+        erro?.mensagem || 'Não foi possível carregar os laboratórios e horários do servidor.',
+      );
+    } finally {
+      setCarregandoCatalogo(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    carregarCatalogo();
+  }, [carregarCatalogo]);
+
   // Troca de turno com atualização automática dos horários disponíveis
   const handleTrocarTurno = (novoTurno) => {
     setTurno(novoTurno);
-    const temposDoTurno = GRADE_TEMPOS_POR_TURNO[novoTurno] || [];
+    const temposDoTurno = gradePorTurno[novoTurno] || [];
     if (temposDoTurno.length > 0) {
       setTemposSelecionados([temposDoTurno[0].label]);
     } else {
@@ -196,7 +280,27 @@ export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSuc
       return;
     }
 
-    const labAtual = LABORATORIOS.find((l) => l.id === labSelecionado) || LABORATORIOS[0];
+    const labAtual = laboratorios.find((l) => l.id === labSelecionado) || laboratorios[0];
+    if (!labAtual) {
+      setMensagemErro('Os laboratórios ainda não foram carregados. Aguarde e tente de novo.');
+      return;
+    }
+
+    // Cada tempo marcado vira uma alocação própria: no banco (seq_05) e na API
+    // (seq_06 §3.5) cada pedido tem um único id_grade_horario.
+    const temposDoTurno = gradePorTurno[turno] || [];
+    const temposEscolhidos = temposDoTurno.filter((t) => temposSelecionados.includes(t.label));
+    if (temposEscolhidos.length === 0) {
+      setMensagemErro(`Marque ao menos um tempo de aula do turno ${turno}.`);
+      return;
+    }
+
+    const diaSemana = obterDiaDaSemana(dataReserva);
+    if (!diaSemana) {
+      setMensagemErro('Data inválida. Use o formato AAAA-MM-DD, por exemplo 2026-12-08.');
+      return;
+    }
+
     const qtdAlunosInt = parseInt(qtdAlunos, 10) || 0;
 
     // Regra de Validação de Capacidade de Máquinas (Destaque da Apresentação)
@@ -209,13 +313,8 @@ export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSuc
 
     setEnviando(true);
 
-    const temposDoTurno = GRADE_TEMPOS_POR_TURNO[turno] || [];
-    const primeiroTempo = temposDoTurno.find((t) => temposSelecionados.includes(t.label)) || temposDoTurno[0];
-    const idGradeHorario = primeiroTempo ? primeiroTempo.id : 'mat-1-2';
-
-    const payload = {
+    const payloadBase = {
       id_laboratorio: labAtual.id,
-      id_grade_horario: idGradeHorario,
       data_reserva: dataReserva,
       dia_semana: diaSemana,
       disciplina: disciplina.trim(),
@@ -225,33 +324,47 @@ export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSuc
       softwares_solicitados: softwaresSelecionados.join(', '),
       laboratorio_nome: labAtual.nome,
       turno: turno,
-      horario: `${turno} (${temposSelecionados.join(', ')})`,
-      descricao_tempo: temposSelecionados.join(' + '),
     };
 
+    // Envia um pedido por tempo, em sequência, guardando os protocolos criados.
+    const protocolos = [];
     try {
-      const resposta = await solicitarAlocacaoLab(payload);
+      for (const tempo of temposEscolhidos) {
+        const resposta = await solicitarAlocacaoLab({
+          ...payloadBase,
+          id_grade_horario: tempo.id,
+          horario: `${turno} (${tempo.label})`,
+          descricao_tempo: tempo.label,
+        });
+        protocolos.push(resposta.id_alocacao || `ALOC-${Date.now().toString().slice(-6)}`);
+      }
       setModoMock(isModoMock());
-      await carregarAlocacoes();
 
       // Abre o modal visual de confirmação na tela
       setModalSucesso({
-        protocolo: resposta.id_alocacao || `ALOC-${Date.now().toString().slice(-6)}`,
+        protocolos,
         laboratorio: labAtual.nome,
         capacidade: labAtual.capacidade,
         disciplina: disciplina.trim(),
         cursoTurma: cursoTurma.trim(),
         dataReserva: dataReserva,
+        diaSemana: diaSemana,
         turno: turno,
-        horario: temposSelecionados.join(', '),
+        horario: temposEscolhidos.map((t) => t.label).join(', '),
         qtdAlunos: qtdAlunosInt > 0 ? qtdAlunosInt : 25,
         tipo: tipoAlocacao,
         softwares: softwaresSelecionados.join(', '),
         status: 'Pendente',
       });
     } catch (erro) {
-      setMensagemErro(erro?.mensagem || erro?.message || 'Falha ao conectar com o servidor.');
+      const motivo = erro?.mensagem || erro?.message || 'Falha ao conectar com o servidor.';
+      setMensagemErro(
+        protocolos.length > 0
+          ? `${protocolos.length} de ${temposEscolhidos.length} tempos foram registrados; os demais falharam: ${motivo}`
+          : motivo,
+      );
     } finally {
+      await carregarAlocacoes();
       setEnviando(false);
     }
   };
@@ -265,8 +378,8 @@ export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSuc
     setMensagemErro(null);
   };
 
-  const labAtual = LABORATORIOS.find((l) => l.id === labSelecionado) || LABORATORIOS[0];
-  const temposAtuais = GRADE_TEMPOS_POR_TURNO[turno] || [];
+  const labAtual = laboratorios.find((l) => l.id === labSelecionado) || laboratorios[0];
+  const temposAtuais = gradePorTurno[turno] || [];
 
   return (
     <SafeAreaView style={styles.container}>
@@ -337,7 +450,10 @@ export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSuc
         {/* 1. SELEÇÃO DO LABORATÓRIO */}
         <Text style={styles.sectionTitle}>1. Escolha o Laboratório *</Text>
         <View style={styles.labOptionsContainer}>
-          {LABORATORIOS.map((lab) => {
+          {carregandoCatalogo && laboratorios.length === 0 && (
+            <ActivityIndicator color={COLORS.blueIF} style={{ marginVertical: 16 }} />
+          )}
+          {laboratorios.map((lab) => {
             const isSelected = labSelecionado === lab.id;
             return (
               <TouchableOpacity
@@ -376,6 +492,9 @@ export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSuc
               placeholder="AAAA-MM-DD"
               placeholderTextColor={COLORS.neutralTexto}
             />
+            <Text style={[styles.fieldLabel, { marginTop: 4, marginBottom: 0 }]}>
+              {obterDiaDaSemana(dataReserva) || 'Data inválida'}
+            </Text>
           </View>
 
           <View style={{ flex: 1, marginLeft: 8 }}>
@@ -445,7 +564,7 @@ export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSuc
 
           <View style={{ flex: 1, marginLeft: 8 }}>
             <Text style={styles.fieldLabel}>
-              Qtd. Alunos <Text style={{ fontSize: 10 }}>(Máx: {labAtual.capacidade})</Text>:
+              Qtd. Alunos <Text style={{ fontSize: 10 }}>(Máx: {labAtual?.capacidade ?? '–'})</Text>:
             </Text>
             <TextInput
               style={styles.textInput}
@@ -544,7 +663,7 @@ export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSuc
             alocacoesSalvas.slice(0, 5).map((item) => {
               const nomeLab =
                 item.laboratorio?.nome ||
-                LABORATORIOS.find((l) => l.id === item.id_laboratorio)?.nome ||
+                laboratorios.find((l) => l.id === item.id_laboratorio)?.nome ||
                 item.id_laboratorio;
               return (
                 <View key={item.id_alocacao} style={styles.dbCard}>
@@ -584,8 +703,10 @@ export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSuc
 
             <View style={styles.modalSummaryBox}>
               <View style={styles.modalSummaryRow}>
-                <Text style={styles.summaryLabel}>Protocolo:</Text>
-                <Text style={styles.summaryValueBold}>{modalSucesso?.protocolo}</Text>
+                <Text style={styles.summaryLabel}>
+                  {modalSucesso?.protocolos?.length > 1 ? 'Protocolos:' : 'Protocolo:'}
+                </Text>
+                <Text style={styles.summaryValueBold}>{modalSucesso?.protocolos?.join('\n\n')}</Text>
               </View>
 
               <View style={styles.modalSummaryRow}>
@@ -603,7 +724,14 @@ export default function SolicitacaoAlocacaoLabScreen({ onBackToMenu, onSalvarSuc
               <View style={styles.modalSummaryRow}>
                 <Text style={styles.summaryLabel}>Data / Turno:</Text>
                 <Text style={styles.summaryValue}>
-                  {modalSucesso?.dataReserva} • {modalSucesso?.turno}
+                  {modalSucesso?.dataReserva} ({modalSucesso?.diaSemana}) • {modalSucesso?.turno}
+                </Text>
+              </View>
+
+              <View style={styles.modalSummaryRow}>
+                <Text style={styles.summaryLabel}>Tempos:</Text>
+                <Text style={styles.summaryValue}>
+                  {modalSucesso?.horario?.split(', ').join('\n')}
                 </Text>
               </View>
 
@@ -1060,6 +1188,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.blueIF,
     fontWeight: 'bold',
+    textAlign: 'right',
+    maxWidth: '65%',
+    flexShrink: 1,
   },
   summaryValueSmall: {
     fontSize: 11,
